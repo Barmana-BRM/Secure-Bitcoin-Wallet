@@ -1,164 +1,194 @@
-# Bitcoin Digital Wallet
+# CMC-Style Crypto Market Dashboard
 
-In this code pattern, we will deploy a Digital Wallet application in the public cloud. As digital wallets are targeted by hackers, it is important that the digital assets be protected in an environment that is also easily accessible by the user - also known as a "hot wallet". This includes having an environment where neither privileged admins nor external threats can compromise the data, via encryption and other mechanisms.
+A production-ready, full-stack crypto market dashboard inspired by the **layout and data presentation style of CoinMarketCap**.
 
-The Digital Wallet application consists of an Electrum Bitcoin Client backend and a Web frontend.
-The backend, a modified version of [Electrum](https://github.com/spesmilo/electrum), runs as a JSON RPC server to maintain a bitcoin wallet by interacting with the bitcoin network. 
-The frontend, a modified version of [Electrum for Laravel 5.4+](https://github.com/AraneaDev/laravel-electrum), runs as a Web frontend on [Laravel](https://laravel.com/) to interact with bitcoin users via a Web browser. Laravel hosts an application written in PHP using
-Node.js for the rendering on the client (browser).
+This project provides:
+- A responsive market table (rank, name, price, 24h change, market cap, 24h volume, mini trend)
+- Real-time symbol tracking through WebSocket
+- A backend with resilient multi-provider fallback when exchange APIs are geo-blocked or rate-limited
+- A clean, public-facing architecture suitable for portfolio/demo deployment
 
-These two components are configured to run in a single hyper-protect-virtual-server), as illustrated in the following diagram. It can optionally encrypt/decrypt a wallet file using  (zHSM) to protect the encryption key. 
+## Highlights
 
-![blockdiagram](images/diagram.png)
+- CMC-like market list UX and table structure
+- Real-time ticker updates for selected symbols
+- Smart symbol normalization (`BTC`, `BTCUSD`, `ETH/USD`, `tSOLUSD`)
+- API health visibility with provider status
+- Fallback chain for reliability without VPN:
+  - Bitfinex WebSocket (primary)
+  - CoinGecko (fallback #1)
+  - Binance (fallback #2)
+  - CoinLore (fallback #3)
 
-When you have completed this code pattern, you will understand how to:
+## Architecture
 
-* Build and run an Electrum Bitcoin Digital Wallet application 
-* Stand up an  Cloud Hyper Protect Virtual Server
-* (Optional) Integrate with  Cloud Hyper Protect Crypto Services to encrypt the wallet
-
-
-## Steps
-
-The frontend and backend applications can both be run locally, or on a Linux VM in the Cloud,
-for example an 
-
-![HPVS_find](images/SearchHPVS.png)
-
-![HPVS_create](images/HPVSFields.png)
-
-### Create your Cloud Hyper Protect Virtual Server Instance
-
-You can find the instructions .
-
-Make sure to copy and paste in your SSH public key. If you don't have one already, please follow the guide .
-
-### Log into your Virtual Server
-
-You can find the instructions .
-
-### How to build the Wallet application
-
-Start by installing Git and Docker. You typically need a root privilege. If you login as a root, typically you find `#`
-as a command line prompt. You can run the following two commands to install Git and Docker.
-
-```
-# apt-get update
-# apt-get install -y git docker.io
+```mermaid
+flowchart LR
+  A[Browser UI] -->|HTTP| B[Node.js Backend]
+  A -->|WebSocket /live| B
+  B -->|Primary stream| C[Bitfinex WSv2]
+  B -->|Fallback data| D[CoinGecko API]
+  B -->|Fallback data| E[Binance Public API]
+  B -->|Fallback data| F[CoinLore API]
 ```
 
-If you login as a regular user, typically you need to use `sudo` command to install them.
+## Tech Stack
 
-```
-$ sudo apt-get update
-$ sudo apt-get install -y git docker.io
-```
+- **Frontend:** Vanilla JavaScript, semantic HTML, responsive CSS
+- **Backend:** Node.js + native HTTP server + `ws`
+- **Market Stream:** `bitfinex-api-node` (WSv2)
+- **Quality:** StandardJS linting
 
-To build the application, clone the master branch from this repo and build a container out of it.
-If you just installed Docker in the VM, and if you want to build a container as a regular user,
-typically you need to add your userid to the `docker` group.
+## Quick Start
 
-The build process uses a personal access token for github.com to avoid a build failure due to its access rate limit.
-Refer to [an instruction](https://docs.github.com/en/github/authenticating-to-github/creating-a-personal-access-token) to create one.
-Store your access token into `ACCESS_TOKEN` environment variable.
+### 1) Prerequisites
 
-```
-$ git clone https://github.com/Mohd-azm/secure-bitcoin-wallet-master.git
-$ cd secure-bitcoin-wallet
-$ docker build --build-arg ACCESS_TOKEN=${ACCESS_TOKEN} -t secure-bitcoin-wallet .
-```
+- Node.js `>= 18`
+- npm
 
-By default, the Dockerfile installs grpc python packages, such as `grpcio-tools`, to access Cloud Hyper Protect Crypto Services (HPCS).
-Since this step can take some time and resources (e.g. memory), you can skip it by adding `NO_GRPC_BUILD=1` as a build argument.
-This option allows you to build a container on a small VM, such as a free instance of HPVS, 
-if you are not planning to use HPCS.
+### 2) Install
 
-```
-$ docker build --build-arg NO_GRPC_BUILD=1 --build-arg ACCESS_TOKEN=${ACCESS_TOKEN} -t secure-bitcoin-wallet .
+```bash
+npm install
 ```
 
-### How to run the application
+### 3) Run
 
-The following sequence of commands starts a wallet container for the Bitcoin `testnet`, where bitcoins don't have an actual monetary value.
-If you run multiple wallet instances on the same VM, the *WALLET_NAME* and *PORT* should be unique among wallets in the VM. The container uses a Docker volume of *WALLET_NAME* to store a wallet file.
-
-
-```
-$ WALLET_NAME=<wallet-name> (e.g. alice)
-$ PORT=<external-https-port>
-$ docker run -d -v ${WALLET_NAME}:/data -p ${PORT}:443 --name ${WALLET_NAME}-wallet secure-bitcoin-wallet
+```bash
+npm run start
 ```
 
-Alternatively, you can use the following shell script in the `scripts` directory. Docker selects an unused port as a default, except for a few predefined wallet names (e.g. charlie for 4431, devil for 4432, eddy for 4433). The script prints the port number assgined to the wallet if a container is created successfully.
+Open:
 
-```
-$ ./scripts/run-wallet.sh ${WALLET_NAME}
-a wallet is running in container ${WALLET_NAME}-wallet at port xxxxx
-```
-
-### How to encrypt the wallet with HPCS (optional)
-
-Optionally, you can use an HPCS instance to encrypt/decrypt a wallet. To use an HPCS on  Cloud, you need to supply the following four parameters.
-
-- ZHSM: the domain name and the port number of the HPCS instance 
-- APIKEY: the api key for the HPCS instance (e.g. xxxxxxx-xxxx-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)
-- IAM_ENDPOINT: the URL of an IAM endpoint (this is optional. a default value, , is used if not specified)
-
-If `ZHSM` is not defined, a default software AES is used.
-If `ZHSM` is defined but `APIKEY` is not, we assume the HPCS instance doesn't require authentication
-(typical for an on-prem instance).
-
-```
-$ docker run -d -v ${WALLET_NAME}:/data -p ${PORT}:443 -e ZHSM=${ZHSM} -e APIKEY=${APIKEY} --name ${WALLET_NAME}-wallet secure-bitcoin-wallet
+```text
+http://localhost:3000
 ```
 
-### Use a Web browser to access the electrum wallet.
+## Environment Variables
 
-- Access https://hostname:port/electrum from a browser with the port number specified for the container.
-- Accept a warning on a browser to use a self-signed certificate.
-- Click "register" to register name, e-mail address, and password, for the first time. Or click "login" if already registered.
-- Access https://hostname:port/electrum again if not redirected automatically.
-- Create and load a wallet from a Wallet tab. Leave the seed field empty unless you want to use a seed from a previously created wallet. You can set a wallet password here. Note that it is different from the login password.
-- Reload the browser.
-- Select one of five tabs (`History`, `Requests`, `Receive`, `Send`, or `Sign`) to interact with the wallet.
+| Variable | Default | Description |
+|---|---:|---|
+| `PORT` | `3000` | HTTP/WebSocket server port |
+| `SYMBOL` | `tBTCUSD` | Initial tracked symbol |
+| `FALLBACK_POLL_MS` | `8000` | Poll interval for fallback providers when Bitfinex is unavailable |
 
-Here is a sample screenshot of the wallet to send bitcoins to a recipient.
+## API Reference
 
-![A screenshot](images/screenshot.png)
+### `GET /api/health`
+Returns service and provider status.
 
-### WARNING: This software is for demonstration purposes only. Use at your own risk.
+Example response:
 
-
-### Additional note
-
-1. Persistent data
-
-A wallet file is stored in a Docker volume, which can be examined by the following command, as the volume name
-is ${WALLET_NAME} when a wallet container is created as described above.
-
+```json
+{
+  "ok": true,
+  "provider": "coingecko",
+  "fallbackProvider": "coingecko",
+  "symbols": ["tBTCUSD"],
+  "wsConnected": false,
+  "hasTicker": true,
+  "fallbackError": null,
+  "lastError": "Unexpected server response: 403"
+}
 ```
-$ docker volume inspect ${WALLET_NAME}
+
+### `GET /api/prices?q=<query>&limit=<n>`
+Returns searchable market list rows used by the table.
+
+Fields include:
+- `symbol`
+- `base`
+- `name`
+- `price`
+- `change24h`
+- `marketCap`
+- `volume24h`
+
+## WebSocket Protocol (`/live`)
+
+### Client -> Server
+
+```json
+{ "type": "set-symbol", "symbol": "ETH/USD" }
 ```
 
-2. Reloading an existing wallet
+### Server -> Client
 
-To load a previously created wallet with a password in a docker volume, run the following command to create a wallet container.
-Replace [wallet-password] with your wallet password.
+`status` message:
 
+```json
+{
+  "type": "status",
+  "data": {
+    "connectedToBitfinex": false,
+    "provider": "coinlore",
+    "symbol": "tETHUSD",
+    "error": null
+  }
+}
 ```
-$ docker run -d -v ${WALLET_NAME}:/data -e WALLET=/data/electrum/testnet/wallets/default_wallet -e PASSWORD=[wallet-password] -p ${PORT}:443 --name ${WALLET_NAME}-wallet secure-bitcoin-wallet
+
+`ticker` message:
+
+```json
+{
+  "type": "ticker",
+  "data": {
+    "symbol": "tETHUSD",
+    "lastPrice": 1864.25,
+    "dailyChangePerc": -0.0395,
+    "volume": 19951623685.17,
+    "at": 1771872000000
+  }
+}
 ```
+
+## Project Structure
+
+```text
+.
+├── backend/
+│   └── server.js          # HTTP + WebSocket gateway, stream/fallback orchestration
+├── front/
+│   ├── index.html         # CMC-style layout shell
+│   ├── styles.css         # responsive table-driven UI
+│   └── app.js             # rendering, search, symbol tracking, WS wiring
+├── lib/                   # core Bitfinex transport logic
+├── examples/              # Bitfinex API usage examples
+└── README.md
+```
+
+## NPM Scripts
+
+- `npm run start` -> start backend + frontend
+- `npm run lint` -> run StandardJS
+- `npm test` -> lint + unit/integration tests from base library
+
+## Why This Design
+
+The repository is optimized for **public demo reliability**:
+- If direct exchange stream access is blocked, users still see searchable prices.
+- The UI keeps the familiar market-table mental model used by top crypto data products.
+- Real-time symbol focus and market overview coexist in a single page.
+
+## Deployment Notes
+
+- Deploy behind HTTPS in production (WebSocket auto-upgrades to `wss` in browser).
+- If you hit provider rate limits, increase `FALLBACK_POLL_MS`.
+- For enterprise use, replace free fallback APIs with paid provider keys.
+
+## Roadmap
+
+- Real historical sparkline data per row (instead of generated mini trend)
+- Sorting and pagination controls
+- Favorites/watchlist persistence
+- Multi-fiat quote support (USD/EUR/TRY)
+
+## Disclaimer
+
+This project is for educational/demo purposes and is **not financial advice**.
+Always verify market data through your preferred official sources before trading.
 
 ## License
 
-
-
-## Contributor License Agreement (CLA)
-
-To contribute to the secure-bitcoin-wallet project, it is required to sign the 
-[individual CLA form](https://gist.github.com/moriohara/9926f0791f1168acd7974b9dc4467e99) 
-if you're contributing as an individual, or 
-[corporate CLA form](https://gist.github.com/moriohara/018efe7c8b3247da3e77ddbf56f55c2e) 
-if you're contributing as part of your job.
-
-You are only required to do this once at on-line with [cla-assistant](https://github.com/cla-assistant/cla-assistant) when a PR is created, and then you are free to contribute to the secure-bitcoin-wallet project.
+MIT
